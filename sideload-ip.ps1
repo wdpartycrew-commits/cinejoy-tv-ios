@@ -39,6 +39,16 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 # 3. Start de macOS-workflow en wacht op het resultaat.
+$owner = & $gh api user --jq .login
+$wfCount = & $gh api "repos/$owner/$repoName/actions/workflows" --jq '.total_count' 2>$null
+if (!$wfCount -or $wfCount -eq '0') {
+    Write-Host "`nGitHub Actions is nog niet actief op dit (nieuwe) account: de workflow wordt niet geregistreerd." -ForegroundColor Yellow
+    Write-Host '  1) Verifieer je e-mailadres op https://github.com/settings/emails en open https://github.com/' -ForegroundColor Yellow
+    Write-Host     "     $owner/$repoName/actions (soms duurt het even op een gloednieuw account)" -ForegroundColor Yellow
+    Write-Host '  2) Draai dit script opnieuw.' -ForegroundColor Yellow
+    Write-Host '  Of gebruik de meegeleverde Codemagic-backup: https://codemagic.io (codemagic.yaml staat al in de repo).' -ForegroundColor Yellow
+    exit 1
+}
 Write-Host 'Start cloud-build op GitHub Actions (macOS)...' -ForegroundColor Cyan
 & $gh workflow run 'build-ios.yml'
 if ($LASTEXITCODE -ne 0) { throw 'Workflow kon niet worden gestart' }
