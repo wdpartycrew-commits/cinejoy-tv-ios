@@ -4,6 +4,7 @@
   Je hebt alleen een gratis GitHub-account en je Apple ID nodig.
 #>
 $ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false
 $gh = 'C:\Program Files\GitHub CLI\gh.exe'
 $git = 'C:\Program Files\Git\cmd\git.exe'
 $repoName = 'cinejoy-tv-ios'
