@@ -1,0 +1,5 @@
+build/
+DerivedData/
+CinejoyTV.xcodeproj/
+*.ipa
+Payload/
