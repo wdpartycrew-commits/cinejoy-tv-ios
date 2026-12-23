@@ -1,0 +1,43 @@
+name: Build CinejoyTV iOS IPA (unsigned)
+
+# Builds a sideloadable unsigned IPA on GitHub's macOS runner. No Mac or paid
+# Apple Developer account needed here; sign the downloaded IPA on Windows with
+# Sideloadly using your free Apple ID (see README.md).
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install xcodegen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build unsigned iOS app
+        run: |
+          xcodebuild -project CinejoyTV.xcodeproj -scheme CinejoyTV \
+            -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath ./build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
+            build
+
+      - name: Package IPA
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/CinejoyTV.app Payload/
+          zip -qry CinejoyTV-unsigned.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CinejoyTV-unsigned-ipa
+          path: CinejoyTV-unsigned.ipa
+          if-no-files-found: error

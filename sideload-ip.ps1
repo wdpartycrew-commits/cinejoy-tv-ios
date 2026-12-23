@@ -1,0 +1,59 @@
+<#
+  Cinejoy TV iOS -> bouw een IPA in de cloud (zonder Mac) en zet klaar voor Sideloadly.
+  Gebruik: PowerShell openen in deze map en draaien:  .\sideload-ip.ps1
+  Je hebt alleen een gratis GitHub-account en je Apple ID nodig.
+#>
+$ErrorActionPreference = 'Stop'
+$gh = 'C:\Program Files\GitHub CLI\gh.exe'
+$git = 'C:\Program Files\Git\cmd\git.exe'
+$repoName = 'cinejoy-tv-ios'
+$ipa = Join-Path $PSScriptRoot 'CinejoyTV-unsigned.ipa'
+
+if (!(Test-Path $gh)) { throw 'GitHub CLI ontbreekt: winget install GitHub.cli' }
+
+# 1. GitHub login (alleen de eerste keer).
+& $gh auth status 2>$null
+if ($LASTEXITCODE -ne 0) {
+    Write-Host 'Log eerst in op GitHub (kies GitHub.com -> HTTPS -> browser):' -ForegroundColor Cyan
+    & $gh auth login --web --git-protocol https
+    if ($LASTEXITCODE -ne 0) { throw 'GitHub-inloggen mislukt' }
+}
+
+# 2. Zet de lokale git-repo op en push naar GitHub.
+if (!(Test-Path (Join-Path $PSScriptRoot '.git'))) {
+    & $git init
+    & $git config user.name 'Cinejoy Builder'
+    & $git config user.email 'cinejoy@localhost'
+    & $git add -A
+    & $git commit -m 'Cinejoy TV iOS WKWebView port'
+}
+& $gh repo view $repoName 2>$null
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "Maak GitHub-repo $repoName en push..." -ForegroundColor Cyan
+    & $gh repo create $repoName --public --source $PSScriptRoot --remote origin --push
+} else {
+    $owner = & $gh api user --jq .login
+    & $git remote add origin "https://github.com/$owner/$repoName" 2>$null
+    & $git push -u origin HEAD
+}
+
+# 3. Start de macOS-workflow en wacht op het resultaat.
+Write-Host 'Start cloud-build op GitHub Actions (macOS)...' -ForegroundColor Cyan
+& $gh workflow run 'build-ios.yml'
+Start-Sleep -Seconds 5
+$runId = & $gh run list --workflow 'build-ios.yml' --limit 1 --json databaseId --jq '.[0].databaseId'
+if (!$runId) { throw 'Geen workflow-run gevonden' }
+& $gh run watch $runId --exit-status
+if ($LASTEXITCODE -ne 0) { throw 'Cloud-build mislukt; bekijk de log met: gh run view' }
+
+# 4. Download de IPA.
+& $gh run download $runId --name 'CinejoyTV-unsigned-ipa' --dir $PSScriptRoot
+if (!(Test-Path $ipa)) {
+    $candidate = Get-ChildItem $PSScriptRoot -Recurse -Filter 'CinejoyTV-unsigned.ipa' | Select-Object -First 1
+    if ($candidate) { Copy-Item $candidate.FullName $ipa -Force }
+}
+if (!(Test-Path $ipa)) { throw 'IPA niet gevonden in artifact' }
+
+Write-Host "`nKLAAR: $ipa" -ForegroundColor Green
+Write-Host 'Sleep dit bestand in Sideloadly (iPad staat al @USB klaar) en log in met je Apple ID.' -ForegroundColor Green
+Invoke-Item $PSScriptRoot
