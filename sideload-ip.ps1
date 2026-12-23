@@ -3,8 +3,6 @@
   Gebruik: PowerShell openen in deze map en draaien:  .\sideload-ip.ps1
   Je hebt alleen een gratis GitHub-account en je Apple ID nodig.
 #>
-$ErrorActionPreference = 'Stop'
-$PSNativeCommandUseErrorActionPreference = $false
 $gh = 'C:\Program Files\GitHub CLI\gh.exe'
 $git = 'C:\Program Files\Git\cmd\git.exe'
 $repoName = 'cinejoy-tv-ios'
@@ -32,15 +30,18 @@ if (!(Test-Path (Join-Path $PSScriptRoot '.git'))) {
 if ($LASTEXITCODE -ne 0) {
     Write-Host "Maak GitHub-repo $repoName en push..." -ForegroundColor Cyan
     & $gh repo create $repoName --public --source $PSScriptRoot --remote origin --push
+    if ($LASTEXITCODE -ne 0) { throw 'Aanmaken/pushen van de repo mislukt' }
 } else {
     $owner = & $gh api user --jq .login
     & $git remote add origin "https://github.com/$owner/$repoName" 2>$null
     & $git push -u origin HEAD
+    if ($LASTEXITCODE -ne 0) { throw 'Pushen naar de repo mislukt' }
 }
 
 # 3. Start de macOS-workflow en wacht op het resultaat.
 Write-Host 'Start cloud-build op GitHub Actions (macOS)...' -ForegroundColor Cyan
 & $gh workflow run 'build-ios.yml'
+if ($LASTEXITCODE -ne 0) { throw 'Workflow kon niet worden gestart' }
 Start-Sleep -Seconds 5
 $runId = & $gh run list --workflow 'build-ios.yml' --limit 1 --json databaseId --jq '.[0].databaseId'
 if (!$runId) { throw 'Geen workflow-run gevonden' }
